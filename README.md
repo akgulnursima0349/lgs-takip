@@ -5,6 +5,7 @@ LGS'ye hazırlanan bir öğrenci için aile, özel ders öğretmenleri ve öğre
 - **Öğrenci** her gün tek ekranda bütün branşların görevlerini görür ve işaretler. Hedef lisesini, sınava kalan günü ve günün sözünü görür.
 - **Öğretmenler** ödev verirken öğrencinin o haftaki toplam yükünü kaydetmeden önce görür. Ödevi dinlenme günlerini atlayarak günlere dağıtır. Diğer branşlara düzenleme talebi gönderebilir.
 - **Veliler** deneme PDF'lerini yükler ve açar, haftalık yükü ve gelişimi izler, tebrik notu bırakır.
+- **Yanlış sorular:** Denemedeki yanlış ve boş sorular kendiliğinden listelenir. Öğrenci soru fotoğrafı ve hata sebebi ekleyip hocasına sorar. Branş öğretmeni açıklar ve yeniden çözüm ister, sonra onaylar. Onaylanan sorular 3, 7 ve 15 gün sonra tekrar olarak öğrencinin Bugün listesine düşer.
 
 Platform tek bir aile ve tek bir öğrenci içindir. Kayıt sayfası yoktur; hesapları yönetici veli açar.
 
@@ -21,7 +22,9 @@ Bu ilkeler arayüzün davranışını belirler; yeni bir özellik bunlarla çeli
 | Yük görünürse öğretmenler dengeler | Ödev formunda haftalık yük canlı önizlenir. Kapasiteyi aşan günler için kaydır, azalt veya ertele önerileri çıkar. Aile isterse aşım kaydı tamamen engeller. |
 | Öz-değerlendirme | Görev işaretlenirken "kolaydı / normaldi / zorlandım" seçilir. İsteğe bağlı haftalık not yazılır; öğretmenler bu notu görmez. |
 | Özerklik | Hedef liseyi öğrenci yazar. Sayacı ve günün sözünü kendisi gizleyebilir, görevlerin sırasını kendisi belirler. |
-| Dürüst ilerleme | Hedefe yaklaşım son üç denemenin ortalamasıyla gösterilir. "%87 hazırsın" gibi bir yüzde veya olasılık üretilmez. |
+| Dürüst ilerleme | Hedefe yaklaşım son üç denemenin ortalamasıyla gösterilir. "%87 hazırsın" gibi bir yüzde veya olasılık üretilmez. Veli açmadıkça öğrenci puan görmez. |
+| Büyüyen ağaç | Gövde ve yapraklar emekle büyür (görev, öğrenilen soru, haftalık not); ağaç hiç küçülmez. Çiçekler deneme ortalaması hedefe yaklaştıkça açar ve kötü bir denemeden sonra solmaz. |
+| Yanlışlar öğrenme fırsatıdır | Yanlış sorular suçlayıcı olmayan bir dille sunulur; öğrenciye hepsini birden eklemesi gerekmediği söylenir. Bir sorunun çözülmesi kazanımın öğrenildiği anlamına gelmez. |
 
 ## Teknoloji
 
@@ -55,6 +58,10 @@ Bu ilkeler arayüzün davranışını belirler; yeni bir özellik bunlarla çeli
    ```
 
    Ekrana yazılan geçici şifreyle giriş yapılır ve ilk girişte yeni şifre belirlenir. Diğer kişiler (öğrenci, ikinci veli, öğretmenler) uygulamada **Ayarlar › Kişiler** bölümünden eklenir.
+
+### Güncellemeler
+
+Yeni bir migration eklendiğinde (`supabase/migrations/`) aynı dosyayı Supabase › SQL Editor'da bir kez çalıştırın veya `npx supabase db push` kullanın.
 
 ### 2. GitHub Pages
 

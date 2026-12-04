@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, ClipboardList, FileText, Home, LogOut, MessagesSquare, Settings, Sun, User } from "lucide-react";
+import { CalendarDays, ClipboardList, FileText, Home, LogOut, MessagesSquare, NotebookPen, Settings, Sun, User } from "lucide-react";
 import { useRequireProfile, useSession } from "@/lib/session";
 import type { Profile, Role } from "@/lib/types";
 import { BaseProvider } from "./base";
@@ -14,6 +14,7 @@ type NavItem = { href: string; label: string; icon: typeof Home; match?: string[
 const STUDENT_NAV: NavItem[] = [
   { href: "/ogrenci/", label: "Bugün", icon: Sun },
   { href: "/ogrenci/hafta/", label: "Hafta", icon: CalendarDays },
+  { href: "/ogrenci/sorular/", label: "Sorular", icon: NotebookPen, match: ["/ogrenci/soru/"] },
   { href: "/ogrenci/denemeler/", label: "Denemeler", icon: FileText, match: ["/deneme/"] },
   { href: "/ogrenci/ben/", label: "Ben", icon: User, match: ["/ogrenci/hedef/"] },
 ];
@@ -22,6 +23,7 @@ function adultNav(p: Profile): NavItem[] {
   const items: NavItem[] = [
     { href: "/panel/", label: "Ana sayfa", icon: Home },
     { href: "/panel/odevler/", label: "Ödevler", icon: ClipboardList, match: ["/panel/odev/"] },
+    { href: "/panel/sorular/", label: "Sorular", icon: NotebookPen, match: ["/panel/soru/"] },
     { href: "/panel/denemeler/", label: "Denemeler", icon: FileText, match: ["/deneme/"] },
     { href: "/panel/talepler/", label: "Talepler", icon: MessagesSquare },
   ];

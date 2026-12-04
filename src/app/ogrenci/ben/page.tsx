@@ -31,7 +31,7 @@ export default function MePage() {
       <PageTitle title={profile!.display_name} sub={`Kullanıcı adın: ${profile!.username}`} />
       <Link href="/ogrenci/hedef/" className="panel mb-8 flex items-center gap-4 px-5 py-4 hover:border-iris">
         <span className="grid size-11 place-items-center rounded-full bg-sun text-ink"><Flag size={20} /></span>
-        <span className="flex-1"><span className="block font-bold">Hedef liselerim ve yolculuğum</span><span className="text-sm text-mist">Ana hedefini ve yakın hedeflerini düzenle</span></span>
+        <span className="flex-1"><span className="block font-bold">Ağacım ve hedef liselerim</span><span className="text-sm text-mist">Ana hedefini ve yakın hedeflerini düzenle</span></span>
         <ChevronRight className="text-mist" />
       </Link>
 

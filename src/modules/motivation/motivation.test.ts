@@ -58,6 +58,11 @@ describe("hedef yaklaşımı", () => {
     expect(a).toMatchObject({ band: "above", trend: "down" });
     expect(approachSentence(a, 440)).not.toMatch(/kötü|düştü|başarısız/);
   });
+  it("puan gösterilmiyorsa cümlede sayı yok", () => {
+    const a = approach([{ date: "1", score: 400 }, { date: "2", score: 410 }, { date: "3", score: 420 }], 450);
+    expect(approachSentence(a, 450, false)).not.toMatch(/\d/);
+    expect(approachSentence(approach([{ date: "1", score: 470 }], 440), 440, false)).not.toMatch(/\d/);
+  });
   it("puansız denemeler", () => {
     expect(approach([{ date: "1", score: null }], 450)).toEqual({ kind: "no_score", count: 1 });
   });

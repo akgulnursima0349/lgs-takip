@@ -2,7 +2,7 @@
 import { sb } from "./supabase";
 import type {
   Assignment, CapacityRow, CoordinationRequest, Exam, ExamOutcome, ExamResult, Kudos, Profile, Quote,
-  Reflection, Settings, Subject, Task, TargetSchool,
+  Reflection, Settings, Subject, Task, TargetSchool, WqEvent, WqPhoto, WqReview, WrongQuestion,
 } from "./types";
 
 function must<T>(r: { data: T | null; error: { message: string } | null }): T {
@@ -203,4 +203,101 @@ export async function accountAction<T = unknown>(body: Record<string, unknown>):
     throw new Error(msg);
   }
   return r.data as T;
+}
+
+// ── Yanlış sorular ──
+
+export async function loadWrongQuestions() {
+  const c = sb();
+  const [qs, photos, reviews] = await Promise.all([
+    c.from("wrong_questions").select("*").order("created_at", { ascending: false }),
+    c.from("wrong_question_photos").select("id, wrong_question_id, kind"),
+    c.from("wrong_question_reviews").select("*").eq("status", "pending"),
+  ]);
+  return {
+    questions: must(qs) as WrongQuestion[],
+    photoKinds: must(photos) as Pick<WqPhoto, "id" | "wrong_question_id" | "kind">[],
+    reviews: must(reviews) as WqReview[],
+  };
+}
+
+export async function loadWrongQuestion(id: string) {
+  const c = sb();
+  const [q, photos, events, reviews] = await Promise.all([
+    c.from("wrong_questions").select("*").eq("id", id).single(),
+    c.from("wrong_question_photos").select("*").eq("wrong_question_id", id).order("created_at"),
+    c.from("wrong_question_events").select("*").eq("wrong_question_id", id).order("created_at"),
+    c.from("wrong_question_reviews").select("*").eq("wrong_question_id", id).order("step"),
+  ]);
+  return {
+    question: must(q) as WrongQuestion,
+    photos: must(photos) as WqPhoto[],
+    events: must(events) as WqEvent[],
+    reviews: must(reviews) as WqReview[],
+  };
+}
+
+export async function loadDueReviews(today: string) {
+  const c = sb();
+  const reviews = must(await c.from("wrong_question_reviews").select("*").eq("status", "pending").lte("due_date", today).order("due_date")) as WqReview[];
+  const ids = [...new Set(reviews.map((r) => r.wrong_question_id))];
+  const questions = ids.length ? (must(await c.from("wrong_questions").select("*").in("id", ids)) as WrongQuestion[]) : [];
+  return { reviews, questions };
+}
+
+export async function photoUrls(paths: string[]): Promise<Record<string, string>> {
+  if (paths.length === 0) return {};
+  const r = await sb().storage.from("question-photos").createSignedUrls(paths, 600);
+  if (r.error) throw new Error(r.error.message);
+  const out: Record<string, string> = {};
+  for (const x of r.data) if (x.path && x.signedUrl) out[x.path] = x.signedUrl;
+  return out;
+}
+
+/** Fotoğrafı yükler ve soruya bağlar; bağlama başarısız olursa dosya silinir */
+export async function addWqPhoto(wqId: string, kind: WqPhoto["kind"], blob: Blob) {
+  const path = `wq/${wqId}/${crypto.randomUUID()}.jpg`;
+  const up = await sb().storage.from("question-photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (up.error) throw new Error(up.error.message);
+  try {
+    await rpc("wq_add_photo", { p_wq: wqId, p_kind: kind, p_path: path });
+  } catch (e) {
+    await sb().storage.from("question-photos").remove([path]);
+    throw e;
+  }
+}
+export async function removeWqPhoto(photoId: string) {
+  const path = await rpc<string>("wq_remove_photo", { p_photo: photoId });
+  if (path) await sb().storage.from("question-photos").remove([path]);
+}
+export const wqCreateManual = (subject: string, note: string, examId: string | null, questionNo: number | null) =>
+  rpc<string>("wq_create_manual", { p_subject: subject, p_source_note: note, p_exam_id: examId, p_question_no: questionNo });
+export const wqSetStudentReason = (id: string, reason: string | null, note: string) =>
+  rpc("wq_set_student_reason", { p_wq: id, p_reason: reason, p_note: note });
+export const wqAskHelp = (id: string, note: string) => rpc("wq_ask_help", { p_wq: id, p_note: note });
+export const wqSubmitResolve = (id: string, note: string) => rpc("wq_submit_resolve", { p_wq: id, p_note: note });
+export const wqReviewResult = (reviewId: string, ok: boolean) => rpc("wq_review_result", { p_review: reviewId, p_ok: ok });
+export const wqTeacherUpdate = (id: string, explanation: string, url: string, reason: string | null, outcome: string, requestResolve: boolean) =>
+  rpc("wq_teacher_update", { p_wq: id, p_explanation: explanation, p_resource_url: url, p_teacher_reason: reason, p_outcome: outcome, p_request_resolve: requestResolve });
+export const wqApprove = (id: string) => rpc("wq_approve", { p_wq: id });
+export const wqReturn = (id: string, note: string) => rpc("wq_return", { p_wq: id, p_note: note });
+export const wqDismiss = (id: string, reason: string) => rpc("wq_dismiss", { p_wq: id, p_reason: reason });
+export const wqReopen = (id: string) => rpc("wq_reopen", { p_wq: id });
+
+/** Ağacı büyüten emek sayıları (yalnızca artar) */
+export async function loadEffort() {
+  const c = sb();
+  const count = async (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
+    const r = await q;
+    if (r.error) throw new Error(r.error.message);
+    return r.count ?? 0;
+  };
+  // Bir sayım başarısız olursa ana sayfa yine açılsın; ağaç o kalemi sıfır sayar
+  const safe = (p: Promise<number>) => p.catch(() => 0);
+  const [doneTasks, learnedQuestions, reflections] = await Promise.all([
+    safe(count(c.from("assignment_tasks").select("id", { count: "exact", head: true }).eq("status", "done"))),
+    safe(count(c.from("wrong_questions").select("id", { count: "exact", head: true }).in("status", ["mastered", "retained"]))),
+    safe(count(c.from("weekly_reflections").select("week_start", { count: "exact", head: true }))),
+  ]);
+  return { doneTasks, learnedQuestions, reflections };
 }

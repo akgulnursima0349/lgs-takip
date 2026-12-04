@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { useBase } from "@/components/base";
-import { Journey, TrendWord } from "@/components/journey";
+import { TrendWord } from "@/components/trend-word";
+import { GrowingTree } from "@/components/tree";
 import { sortTasks, TaskRow } from "@/components/task-row";
 import { ErrorNote, Loading, minutesText } from "@/components/ui";
-import { loadAssignmentsBetween, loadExams, loadKudos, loadQuotes, loadTargets, markKudosSeen, reorderTasks } from "@/lib/data";
+import { loadAssignmentsBetween, loadDueReviews, loadEffort, loadExams, loadKudos, loadQuotes, loadTargets, markKudosSeen, reorderTasks } from "@/lib/data";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
 import { countdown } from "@/modules/motivation/countdown";
 import { quoteOfDay } from "@/modules/motivation/quote";
 import { approach, approachSentence } from "@/modules/motivation/target";
+import { bloom, effortPoints, effortText, flowerCount, growth, stageName } from "@/modules/motivation/growth";
 import { capacityFor } from "@/modules/planning/load";
 import { formatDate, dayName, todayIstanbul } from "@/modules/planning/dates";
 
@@ -22,13 +24,14 @@ function greeting() {
 
 export default function TodayPage() {
   const { profile } = useSession();
-  const { settings, capacity, person } = useBase();
+  const { settings, capacity, person, subject } = useBase();
   const today = todayIstanbul();
 
   const tasksQ = useLoad(() => loadAssignmentsBetween(today, today), [today]);
+  const reviewsQ = useLoad(() => loadDueReviews(today), [today]);
   const motQ = useLoad(async () => {
-    const [quotes, targets, ex, kudos] = await Promise.all([loadQuotes(), loadTargets(), loadExams(), loadKudos(5)]);
-    return { quotes, targets, exams: ex.exams, kudos };
+    const [quotes, targets, ex, kudos, effort] = await Promise.all([loadQuotes(), loadTargets(), loadExams(), loadKudos(5), loadEffort()]);
+    return { quotes, targets, exams: ex.exams, kudos, effort };
   }, []);
 
   const byId = useMemo(() => new Map((tasksQ.data?.assignments ?? []).map((a) => [a.id, a])), [tasksQ.data]);
@@ -38,7 +41,9 @@ export default function TodayPage() {
   const quote = motQ.data && settings.show_quote ? quoteOfDay(motQ.data.quotes, today, settings.exam_date) : null;
   const primary = motQ.data?.targets.find((t) => t.is_primary) ?? null;
   const ap = approach((motQ.data?.exams ?? []).map((e) => ({ date: e.exam_date, score: e.score })), primary?.last_year_base_score ?? null);
-  const firstScore = [...(motQ.data?.exams ?? [])].filter((e) => e.score !== null).sort((a, b) => (a.exam_date < b.exam_date ? -1 : 1))[0]?.score ?? null;
+  const effort = motQ.data?.effort ?? { doneTasks: 0, learnedQuestions: 0, reflections: 0 };
+  const g = growth(effortPoints(effort));
+  const flowers = flowerCount(bloom((motQ.data?.exams ?? []).map((e) => ({ date: e.exam_date, score: e.score === null ? null : Number(e.score) })), primary?.last_year_base_score ?? null));
   const unseen = (motQ.data?.kudos ?? []).filter((k) => !k.seen_at);
   const left = tasks.filter((t) => t.status === "todo").reduce((a, t) => a + t.estimated_minutes, 0);
   const doneCount = tasks.filter((t) => t.status === "done").length;
@@ -66,8 +71,8 @@ export default function TodayPage() {
         )}
       </header>
 
-      {/* Sayaç ve hedef yolu: sayfanın tek "gösterişli" yeri */}
-      <Link href="/ogrenci/hedef/" className="relative mb-8 block overflow-hidden rounded-[28px] bg-gradient-to-br from-[#e6eafc] to-[#f6f1ff] px-5 pb-3 pt-5 ring-1 ring-line">
+      {/* Sayaç ve büyüyen ağaç: sayfanın tek "gösterişli" yeri */}
+      <Link href="/ogrenci/hedef/" className="relative mb-8 block overflow-hidden rounded-[28px] bg-gradient-to-b from-[#e8efff] to-[#f1f9ef] px-5 pb-4 pt-5 ring-1 ring-line">
         <div className="flex items-start justify-between gap-3">
           {settings.show_countdown && cd.kind !== "after" ? (
             <div>
@@ -81,18 +86,21 @@ export default function TodayPage() {
               )}
             </div>
           ) : (
-            <p className="font-display text-2xl font-semibold">Yolculuğun</p>
+            <p className="font-display text-2xl font-semibold">Ağacın</p>
           )}
           <div className="max-w-[55%] text-right">
             <p className="text-sm text-mist">Hedefin</p>
             <p className="font-display text-lg font-semibold leading-tight">{primary?.name ?? "Henüz seçmedin"}</p>
-            <div className="mt-1.5"><TrendWord approach={ap} /></div>
+            <div className="mt-1.5"><TrendWord approach={ap} forStudent /></div>
           </div>
         </div>
-        <div className="-mx-1 mt-1">
-          <Journey targets={motQ.data?.targets ?? []} approach={ap} firstScore={firstScore} />
+        <div className="mx-auto -mt-2 max-w-[300px]">
+          <GrowingTree growth={g} flowers={flowers} />
         </div>
-        <p className="text-sm text-ink/75">{primary ? approachSentence(ap, primary.last_year_base_score) : "Hedef liseni yazmak için dokun."}</p>
+        <p className="text-sm text-ink/80">
+          <b>{stageName(g)}.</b> {effortText(effort)}
+        </p>
+        <p className="mt-1 text-sm text-ink/70">{primary ? approachSentence(ap, primary.last_year_base_score, settings.show_rankings_to_student) : "Hedef liseni yazmak için dokun; yaklaştıkça ağacın çiçek açar."}</p>
       </Link>
 
       {unseen.length > 0 && (
@@ -130,6 +138,35 @@ export default function TodayPage() {
           <p className="mt-4 rounded-2xl bg-mint-soft px-5 py-4 text-mint">Bugünün hepsi tamam. Gerisi dinlenmek.</p>
         )}
       </section>
+
+      {reviewsQ.data && reviewsQ.data.reviews.length > 0 && (
+        <section className="mt-8">
+          <div className="mb-1 flex items-baseline justify-between">
+            <h2 className="text-xl font-semibold">Tekrar zamanı</h2>
+            <p className="text-sm text-mist">{reviewsQ.data.reviews.length} soru</p>
+          </div>
+          <p className="mb-2 text-sm text-mist">Daha önce öğrendiğin sorular. Bakmadan yeniden çöz, kalıcı olsun.</p>
+          <ul>
+            {reviewsQ.data.reviews.map((r) => {
+              const w = reviewsQ.data!.questions.find((x) => x.id === r.wrong_question_id);
+              if (!w) return null;
+              const s = subject(w.subject_code);
+              return (
+                <li key={r.id} className="border-b border-line last:border-b-0">
+                  <Link href={`/ogrenci/soru/?id=${w.id}`} className="flex items-center gap-3 py-3">
+                    <span aria-hidden className="h-10 w-1 shrink-0 rounded-full" style={{ background: s.color }} />
+                    <span className="flex-1">
+                      <span className="block font-bold">{w.question_no ? `${s.label} ${w.question_no}. soru` : w.source_note ?? `${s.label} sorusu`}</span>
+                      <span className="block text-sm text-mist">{r.step}. tekrar</span>
+                    </span>
+                    <span className="btn btn-quiet btn-sm">Çöz</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

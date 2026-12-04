@@ -44,7 +44,8 @@ export function approach(exams: ScorePoint[], baseScore: number | null): Approac
   return { kind: "position", position, count: scored.length, trend, gap, band };
 }
 
-export function approachSentence(a: Approach, baseScore: number | null): string {
+/** numbers: false iken puan ve fark yazılmaz (öğrenciye puan gösterilmiyorsa, P1) */
+export function approachSentence(a: Approach, baseScore: number | null, numbers = true): string {
   switch (a.kind) {
     case "no_exams":
       return "İlk denemen yüklendiğinde yolculuğun burada başlayacak.";
@@ -52,11 +53,11 @@ export function approachSentence(a: Approach, baseScore: number | null): string 
       return "Denemelerinde puan bilgisi yok; ilerlemeni netlerinden takip ediyoruz.";
     case "position": {
       const basis = a.count >= 3 ? "Son üç denemende" : a.count === 2 ? "Son iki denemende" : "İlk denemende";
-      const pos = `${basis} ortalaman ${a.position.toLocaleString("tr-TR")} puan.`;
-      if (a.band === null || baseScore === null) return `${pos} Hedef lisenin geçen yılki taban puanını eklersen yolculuğunu burada görebilirsin.`;
-      if (a.band === "above") return `${pos} Bu, hedefinin geçen yılki taban puanının üzerinde.`;
-      if (a.band === "near") return `${pos} Hedefine çok yakınsın.`;
-      return `${pos} Hedefine doğru yoldasın; aradaki fark yaklaşık ${Math.round(a.gap!)} puan.`;
+      const pos = numbers ? `${basis} ortalaman ${a.position.toLocaleString("tr-TR")} puan. ` : "";
+      if (a.band === null || baseScore === null) return `${pos}Hedef lisenin geçen yılki taban puanını eklersen yolculuğunu burada görebilirsin.`;
+      if (a.band === "above") return numbers ? `${pos}Bu, hedefinin geçen yılki taban puanının üzerinde.` : "Denemelerin hedefinin geçen yılki taban puanının üzerinde. Böyle devam!";
+      if (a.band === "near") return `${pos}Hedefine çok yakınsın.`;
+      return numbers ? `${pos}Hedefine doğru yoldasın; aradaki fark yaklaşık ${Math.round(a.gap!)} puan.` : "Hedefine doğru yoldasın. Her tamamlanan görev ağacını büyütüyor.";
     }
   }
 }

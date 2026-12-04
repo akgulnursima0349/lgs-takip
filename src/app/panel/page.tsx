@@ -7,7 +7,7 @@ import { useBase } from "@/components/base";
 import { OpenPdf } from "@/components/exams";
 import { ErrorNote, Loading, Notice, PageTitle, Section, SubjectDot, minutesText } from "@/components/ui";
 import { WeekLoad } from "@/components/week-load";
-import { loadAssignmentsBetween, loadExams, loadPendingReplan, loadReflections, loadRequests, sendKudos } from "@/lib/data";
+import { loadAssignmentsBetween, loadExams, loadPendingReplan, loadReflections, loadRequests, loadWrongQuestions, sendKudos } from "@/lib/data";
 import { errorText } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
@@ -27,10 +27,10 @@ export default function PanelHome() {
 
   const week = useLoad(() => loadAssignmentsBetween(start, end), [start]);
   const side = useLoad(async () => {
-    const [replan, requests, exams, reflections] = await Promise.all([
-      loadPendingReplan(today), loadRequests(), loadExams(), isTeacher ? Promise.resolve([]) : loadReflections(),
+    const [replan, requests, exams, reflections, wq] = await Promise.all([
+      loadPendingReplan(today), loadRequests(), loadExams(), isTeacher ? Promise.resolve([]) : loadReflections(), loadWrongQuestions(),
     ]);
-    return { replan, requests, exams, reflections };
+    return { replan, requests, exams, reflections, wq };
   }, []);
 
   const byId = useMemo(() => new Map((week.data?.assignments ?? []).map((a) => [a.id, a])), [week.data]);
@@ -111,6 +111,23 @@ export default function PanelHome() {
         </div>
 
         <div>
+          {side.data && (() => {
+            const qs = side.data.wq.questions;
+            const asked = qs.filter((x) => x.status === "asked").length;
+            const resolved = qs.filter((x) => x.status === "resolved").length;
+            const learned = qs.filter((x) => x.status === "mastered" || x.status === "retained").length;
+            if (qs.length === 0) return null;
+            return (
+              <Section title="Yanlış sorular" aside={<Link href="/panel/sorular/" className="text-sm font-bold text-iris">Tümü</Link>}>
+                <Link href="/panel/sorular/" className="panel grid grid-cols-3 gap-2 px-4 py-4 text-center hover:border-iris">
+                  <span><span className={`num block text-2xl font-semibold ${asked ? "text-amber" : ""}`}>{asked}</span><span className="text-sm text-mist">İnceleme bekliyor</span></span>
+                  <span><span className={`num block text-2xl font-semibold ${resolved ? "text-amber" : ""}`}>{resolved}</span><span className="text-sm text-mist">Kontrol bekliyor</span></span>
+                  <span><span className="num block text-2xl font-semibold text-mint">{learned}</span><span className="text-sm text-mist">Öğrenildi</span></span>
+                </Link>
+              </Section>
+            );
+          })()}
+
           <Section title="Son deneme" aside={<Link href="/panel/denemeler/" className="text-sm font-bold text-iris">Tümü</Link>}>
             {!side.data ? <Loading /> : !latest ? <p className="text-mist">Henüz deneme yok.</p> : (
               <div className="panel px-5 py-4">

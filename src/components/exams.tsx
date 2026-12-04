@@ -185,6 +185,14 @@ export function ExamDetail({ id, base, viewer, showRankings }: { id: string; bas
         </Section>
       )}
 
+      {sorted.some((r) => r.wrong_questions.length || r.blank_questions.length) && (
+        <div className="mb-8">
+          <Link href={`${base}sorular/?deneme=${exam.id}`} className="btn btn-quiet">
+            {viewer.role === "student" ? "Bu denemedeki yanlışlarım" : "Bu denemenin yanlış soruları"}
+          </Link>
+        </div>
+      )}
+
       {outcomes.length > 0 && (
         <Section title="Kazanımlar" aside={<span className="text-sm text-mist">Belgedeki tabloya göre</span>}>
           <div className="space-y-6">

@@ -4,43 +4,51 @@ import Link from "next/link";
 import { useState } from "react";
 import { Flag, Pencil, Plus } from "lucide-react";
 import { useBase } from "@/components/base";
-import { Journey, TrendWord } from "@/components/journey";
+import { TrendWord } from "@/components/trend-word";
+import { GrowingTree } from "@/components/tree";
 import { ErrorNote, Field, Loading, PageTitle, Section, Sheet, Toggle } from "@/components/ui";
-import { deleteTarget, loadExams, loadTargets, saveTarget } from "@/lib/data";
+import { deleteTarget, loadEffort, loadExams, loadTargets, saveTarget } from "@/lib/data";
 import { errorText } from "@/lib/supabase";
 import { useLoad } from "@/lib/use-load";
 import type { TargetSchool } from "@/lib/types";
 import { countdown } from "@/modules/motivation/countdown";
 import { approach, approachSentence } from "@/modules/motivation/target";
+import { bloom, effortPoints, effortText, flowerCount, growth, stageName } from "@/modules/motivation/growth";
 import { todayIstanbul } from "@/modules/planning/dates";
 
 export default function TargetPage() {
   const { settings } = useBase();
   const q = useLoad(async () => {
-    const [targets, ex] = await Promise.all([loadTargets(), loadExams()]);
-    return { targets, exams: ex.exams };
+    const [targets, ex, effort] = await Promise.all([loadTargets(), loadExams(), loadEffort()]);
+    return { targets, exams: ex.exams, effort };
   }, []);
   const [edit, setEdit] = useState<TargetSchool | "new" | null>(null);
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>;
   if (!q.data) return <Loading />;
-  const { targets, exams } = q.data;
+  const { targets, exams, effort } = q.data;
   const primary = targets.find((t) => t.is_primary) ?? null;
   const ap = approach(exams.map((e) => ({ date: e.exam_date, score: e.score === null ? null : Number(e.score) })), primary?.last_year_base_score ?? null);
-  const first = [...exams].filter((e) => e.score !== null).sort((a, b) => (a.exam_date < b.exam_date ? -1 : 1))[0]?.score ?? null;
+  const g = growth(effortPoints(effort));
+  const flowers = flowerCount(bloom(exams.map((e) => ({ date: e.exam_date, score: e.score === null ? null : Number(e.score) })), primary?.last_year_base_score ?? null));
   const cd = countdown(todayIstanbul(), settings.exam_date, settings.school_year_start);
 
   return (
     <div>
       <Link href="/ogrenci/ben/" className="btn btn-ghost btn-sm -ml-2 mb-3">Geri</Link>
-      <PageTitle title="Yolculuğum" sub={cd.kind === "before" ? `Sınava ${cd.days} gün var.` : undefined} />
-      <div className="mb-8 rounded-[28px] bg-gradient-to-br from-[#e6eafc] to-[#f6f1ff] px-5 py-5 ring-1 ring-line">
+      <PageTitle title="Ağacım" sub={cd.kind === "before" ? `Sınava ${cd.days} gün var.` : undefined} />
+      <div className="mb-8 rounded-[28px] bg-gradient-to-b from-[#e8efff] to-[#f1f9ef] px-5 py-5 ring-1 ring-line">
         <div className="flex items-start justify-between gap-3">
           <p className="font-display text-2xl font-semibold leading-tight">{primary?.name ?? "Hedefini yaz"}</p>
-          <TrendWord approach={ap} />
+          <TrendWord approach={ap} forStudent />
         </div>
-        <Journey targets={targets} approach={ap} firstScore={first === null ? null : Number(first)} />
-        <p className="text-ink/80">{approachSentence(ap, primary?.last_year_base_score ?? null)}</p>
-        <p className="hint mt-3">Deneme puanları yayınevine göre değişir ve LGS puanıyla birebir aynı değildir. Bu yol bir pusula, kesin bir tahmin değil.</p>
+        <div className="mx-auto max-w-[420px]"><GrowingTree growth={g} flowers={flowers} /></div>
+        <p className="text-ink/80"><b>{stageName(g)}.</b> {effortText(effort)}</p>
+        <p className="mt-1 text-ink/80">{approachSentence(ap, primary?.last_year_base_score ?? null, settings.show_rankings_to_student)}</p>
+        <ul className="mt-4 space-y-1 text-sm text-ink/70">
+          <li><b>Yapraklar ve dallar</b> emeğinle büyür: tamamladığın her görev, öğrendiğin her yanlış soru ve yazdığın her haftalık not. Ağacın hiç küçülmez.</li>
+          <li><b>Çiçekler</b> denemelerin hedefine yaklaştıkça açar. Bir deneme kötü geçse de açan çiçek solmaz.</li>
+        </ul>
+        <p className="hint mt-3">Deneme puanları yayınevine göre değişir ve LGS puanıyla birebir aynı değildir. Çiçekler bir pusula, kesin bir tahmin değil.</p>
       </div>
 
       <Section title="Hedef liselerim" aside={targets.length < 3 ? <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEdit("new")}><Plus size={16} />Lise ekle</button> : undefined}>
