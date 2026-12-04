@@ -1,0 +1,206 @@
+// Veri erişimi. Okumalar tablolardan (RLS), yazmalar veri tabanı fonksiyonlarından (rpc) yapılır.
+import { sb } from "./supabase";
+import type {
+  Assignment, CapacityRow, CoordinationRequest, Exam, ExamOutcome, ExamResult, Kudos, Profile, Quote,
+  Reflection, Settings, Subject, Task, TargetSchool,
+} from "./types";
+
+function must<T>(r: { data: T | null; error: { message: string } | null }): T {
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+}
+
+async function rpc<T = void>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+  const r = await sb().rpc(name, args);
+  if (r.error) throw new Error(r.error.message);
+  return r.data as T;
+}
+
+// ── Temel veriler ──
+export type Base = {
+  profiles: Profile[];
+  subjects: Subject[];
+  teacherSubjects: { teacher_id: string; subject_code: string }[];
+  settings: Settings;
+  capacity: CapacityRow[];
+};
+
+export async function loadBase(): Promise<Base> {
+  const c = sb();
+  const [profiles, subjects, teacherSubjects, settings, capacity] = await Promise.all([
+    c.from("profiles").select("*").order("display_name"),
+    c.from("subjects").select("*").order("sort"),
+    c.from("teacher_subjects").select("*"),
+    c.from("settings").select("*").single(),
+    c.from("study_capacity").select("*").order("weekday"),
+  ]);
+  return {
+    profiles: must(profiles) as Profile[],
+    subjects: must(subjects) as Subject[],
+    teacherSubjects: must(teacherSubjects) as Base["teacherSubjects"],
+    settings: must(settings) as Settings,
+    capacity: must(capacity) as CapacityRow[],
+  };
+}
+
+// ── Ödevler ve görevler ──
+export async function loadAssignmentsBetween(from: string, to: string) {
+  const c = sb();
+  const tasks = must(await c.from("assignment_tasks").select("*").gte("planned_date", from).lte("planned_date", to)) as Task[];
+  const ids = [...new Set(tasks.map((t) => t.assignment_id))];
+  const assignments = ids.length
+    ? (must(await c.from("assignments").select("*").in("id", ids)) as Assignment[])
+    : [];
+  return { tasks, assignments };
+}
+
+export async function loadActiveAssignments(today: string) {
+  const c = sb();
+  const assignments = must(
+    await c.from("assignments").select("*").gte("due_date", today).order("due_date"),
+  ) as Assignment[];
+  const ids = assignments.map((a) => a.id);
+  const tasks = ids.length ? (must(await c.from("assignment_tasks").select("*").in("assignment_id", ids)) as Task[]) : [];
+  return { assignments, tasks };
+}
+
+export async function loadAssignment(id: string) {
+  const c = sb();
+  const a = must(await c.from("assignments").select("*").eq("id", id).single()) as Assignment;
+  const tasks = must(await c.from("assignment_tasks").select("*").eq("assignment_id", id).order("planned_date")) as Task[];
+  return { assignment: a, tasks };
+}
+
+/** Görevi tamamlanmamış, tarihi geçmiş veya "bitiremedim" denmiş görevler (yeniden planlanmayı bekleyenler) */
+export async function loadPendingReplan(today: string) {
+  const c = sb();
+  const tasks = must(
+    await c.from("assignment_tasks").select("*").or(`status.eq.not_finished,and(status.eq.todo,planned_date.lt.${today})`).order("planned_date"),
+  ) as Task[];
+  const ids = [...new Set(tasks.map((t) => t.assignment_id))];
+  const assignments = ids.length ? (must(await c.from("assignments").select("*").in("id", ids)) as Assignment[]) : [];
+  return { tasks, assignments };
+}
+
+export async function loadRecentlyFinished(sinceIso: string) {
+  const c = sb();
+  const tasks = must(await c.from("assignment_tasks").select("*").gte("planned_date", sinceIso)) as Task[];
+  return tasks;
+}
+
+export type TaskInput = { planned_date: string; question_count: number | null; estimated_minutes: number };
+export type AssignmentInput = {
+  id?: string; subject_code: string; title: string; description: string; source: string;
+  question_count: number | null; due_date: string; priority: Assignment["priority"]; tasks: TaskInput[];
+};
+export const saveAssignment = (p: AssignmentInput) => rpc<string>("save_assignment", { p });
+export const deleteAssignment = (id: string) => rpc("delete_assignment", { p_id: id });
+export const checkAssignment = (id: string, checked: boolean, note: string) =>
+  rpc("check_assignment", { p_id: id, p_checked: checked, p_note: note });
+export const setTaskStatus = (id: string, status: Task["status"], difficulty: Task["difficulty"], reason: Task["not_finished_reason"]) =>
+  rpc("set_task_status", { p_task_id: id, p_status: status, p_difficulty: difficulty, p_reason: reason });
+export const reorderTasks = (ids: string[]) => rpc("reorder_tasks", { p_ids: ids });
+
+// ── Koordinasyon ──
+export async function loadRequests() {
+  return must(await sb().from("coordination_requests").select("*").order("created_at", { ascending: false }).limit(100)) as CoordinationRequest[];
+}
+export const createRequest = (assignmentId: string, kind: CoordinationRequest["kind"], message: string) =>
+  rpc<string>("create_request", { p_assignment_id: assignmentId, p_kind: kind, p_message: message });
+export const respondRequest = (id: string, status: "accepted" | "declined", response: string) =>
+  rpc("respond_request", { p_id: id, p_status: status, p_response: response });
+export const withdrawRequest = (id: string) => rpc("withdraw_request", { p_id: id });
+
+// ── Denemeler ──
+export async function loadExams() {
+  const c = sb();
+  const [exams, results] = await Promise.all([
+    c.from("exams").select("*").order("exam_date", { ascending: false }),
+    c.from("exam_subject_results").select("*"),
+  ]);
+  return { exams: must(exams) as Exam[], results: must(results) as ExamResult[] };
+}
+export async function loadExam(id: string) {
+  const c = sb();
+  const [exam, results, outcomes] = await Promise.all([
+    c.from("exams").select("*").eq("id", id).single(),
+    c.from("exam_subject_results").select("*").eq("exam_id", id),
+    c.from("exam_outcomes").select("*").eq("exam_id", id).order("subject_code").order("row_no"),
+  ]);
+  return { exam: must(exam) as Exam, results: must(results) as ExamResult[], outcomes: must(outcomes) as ExamOutcome[] };
+}
+export async function findExamBySha(sha: string) {
+  return must(await sb().from("exams").select("*").eq("pdf_sha256", sha).maybeSingle()) as Exam | null;
+}
+export async function pdfUrl(path: string) {
+  const r = await sb().storage.from("exam-pdfs").createSignedUrl(path, 300);
+  if (r.error) throw new Error(r.error.message);
+  return r.data.signedUrl;
+}
+export async function uploadPdf(path: string, file: Blob) {
+  const r = await sb().storage.from("exam-pdfs").upload(path, file, { contentType: "application/pdf", upsert: false });
+  if (r.error && !/already exists|Duplicate/i.test(r.error.message)) throw new Error(r.error.message);
+}
+export async function removePdf(path: string) {
+  await sb().storage.from("exam-pdfs").remove([path]);
+}
+export const createExam = (p: Record<string, unknown>) => rpc<string>("create_exam", { p });
+export const updateExam = (id: string, title: string, publisher: string, date: string) =>
+  rpc("update_exam", { p_id: id, p_title: title, p_publisher: publisher, p_exam_date: date });
+export const deleteExam = (id: string) => rpc<string>("delete_exam", { p_id: id });
+
+// ── Motivasyon ──
+export async function loadTargets() {
+  return must(await sb().from("target_schools").select("*").order("is_primary", { ascending: false }).order("sort")) as TargetSchool[];
+}
+export const saveTarget = (t: { id: string | null; name: string; is_primary: boolean; base: number | null; pct: number | null; note: string }) =>
+  rpc<string>("save_target_school", {
+    p_id: t.id, p_name: t.name, p_is_primary: t.is_primary, p_base_score: t.base, p_percentile: t.pct, p_note: t.note,
+  });
+export const deleteTarget = (id: string) => rpc("delete_target_school", { p_id: id });
+
+export async function loadQuotes(all = false) {
+  let q = sb().from("quotes").select("*").order("id");
+  if (!all) q = q.eq("is_active", true);
+  return must(await q) as Quote[];
+}
+export const saveQuote = (q: { id: number | null; text: string; author: string; tag: Quote["tag"]; is_active: boolean }) =>
+  rpc("save_quote", { p_id: q.id, p_text: q.text, p_author: q.author, p_tag: q.tag, p_active: q.is_active });
+
+export async function loadKudos(limit = 20) {
+  return must(await sb().from("kudos").select("*").order("created_at", { ascending: false }).limit(limit)) as Kudos[];
+}
+export const sendKudos = (message: string) => rpc("send_kudos", { p_message: message });
+export const markKudosSeen = () => rpc("mark_kudos_seen");
+
+export async function loadReflections() {
+  return must(await sb().from("weekly_reflections").select("*").order("week_start", { ascending: false }).limit(12)) as Reflection[];
+}
+export const saveReflection = (week: string, best: string, change: string, shared: boolean) =>
+  rpc("save_reflection", { p_week_start: week, p_best: best, p_change: change, p_shared: shared });
+
+// ── Ayarlar ve hesap ──
+export const updateStudentPrefs = (countdown: boolean, quote: boolean) =>
+  rpc("update_student_prefs", { p_show_countdown: countdown, p_show_quote: quote });
+export const updateSettings = (s: Pick<Settings, "exam_date" | "school_year_start" | "show_rankings_to_student" | "capacity_mode">) =>
+  rpc("update_settings", {
+    p_exam_date: s.exam_date, p_school_year_start: s.school_year_start,
+    p_show_rankings_to_student: s.show_rankings_to_student, p_capacity_mode: s.capacity_mode,
+  });
+export const saveCapacity = (rows: CapacityRow[]) => rpc("save_capacity", { p_rows: rows });
+export const markPasswordChanged = () => rpc("mark_password_changed");
+export const ackPrivacy = () => rpc("ack_privacy");
+
+/** Hesap işlemleri (yalnızca yönetici veli): Edge Function "accounts" */
+export async function accountAction<T = unknown>(body: Record<string, unknown>): Promise<T> {
+  const r = await sb().functions.invoke("accounts", { body });
+  if (r.error) {
+    let msg = r.error.message;
+    try {
+      const ctx = (r.error as { context?: Response }).context;
+      if (ctx) msg = ((await ctx.json()) as { error?: string }).error ?? msg;
+    } catch { /* gövde okunamadı */ }
+    throw new Error(msg);
+  }
+  return r.data as T;
+}
