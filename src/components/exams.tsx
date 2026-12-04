@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, FileText, Upload } from "lucide-react";
-import { deleteExam, loadExam, loadExams, pdfUrl, removePdf, updateExam } from "@/lib/data";
+import { deleteExam, loadExam, loadExams, loadWrongQuestions, pdfUrl, removePdf, updateExam } from "@/lib/data";
+import { FOLLOW_UP_LABEL, followUp } from "@/modules/exams/followup";
+import { NewOutcome } from "./outcomes";
 import { errorText } from "@/lib/supabase";
 import { useLoad } from "@/lib/use-load";
 import type { Exam, ExamResult, Profile } from "@/lib/types";
@@ -109,14 +111,19 @@ function ExamLine({ exam, results, href, showRankings }: { exam: Exam; results: 
 }
 
 export function ExamDetail({ id, base, viewer, showRankings }: { id: string; base: string; viewer: Profile; showRankings: boolean }) {
-  const { subject, person, teacherSubjects } = useBase();
+  const { subject, person, teacherSubjects, settings } = useBase();
   const router = useRouter();
-  const q = useLoad(() => loadExam(id), [id]);
+  const q = useLoad(async () => {
+    const [d, wq] = await Promise.all([loadExam(id), loadWrongQuestions()]);
+    return { ...d, wqStatuses: wq.questions.filter((w) => w.exam_id === id).map((w) => w.status) };
+  }, [id]);
   const [editing, setEditing] = useState(false);
+  const [opening, setOpening] = useState<{ subject: string; text: string; baseline: number | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>;
   if (!q.data) return <Loading />;
-  const { exam, results, outcomes } = q.data;
+  const { exam, results, outcomes, wqStatuses } = q.data;
+  const fu = followUp(wqStatuses);
   const canEdit = viewer.is_admin || exam.uploaded_by === viewer.id;
   const sorted = [...results].sort((a, b) => subject(a.subject_code).sort - subject(b.subject_code).sort);
   const total = results.length === 6 ? sorted.reduce((a, r) => a + Number(r.net), 0) : null;
@@ -141,6 +148,7 @@ export function ExamDetail({ id, base, viewer, showRankings }: { id: string; bas
         action={<div className="flex flex-wrap gap-2"><OpenPdf path={exam.pdf_path} className="btn btn-primary" />
           {canEdit && <button type="button" className="btn btn-quiet" onClick={() => setEditing(true)}>Düzenle</button>}</div>} />
       <ErrorNote>{error}</ErrorNote>
+      {fu !== "none" && <p className="-mt-3 mb-6 text-sm text-mist">Takip durumu: <b className="text-ink">{FOLLOW_UP_LABEL[fu]}</b></p>}
 
       {(total !== null || (showRankings && exam.score !== null)) && (
         <dl className="mb-8 flex flex-wrap gap-x-10 gap-y-3">
@@ -200,18 +208,28 @@ export function ExamDetail({ id, base, viewer, showRankings }: { id: string; bas
               <div key={c}>
                 <h3 className="mb-2 flex items-center gap-2 font-bold"><SubjectDot color={subject(c).color} />{subject(c).label}</h3>
                 <ul className="panel divide-y divide-line">
-                  {outcomes.filter((o) => o.subject_code === c).map((o) => (
-                    <li key={o.id} className="flex gap-4 px-4 py-2.5 text-sm">
-                      <span className="flex-1">{o.text}{!o.is_consistent && <span className="text-mist"> (belgedeki sayılar tutarsız)</span>}</span>
-                      <span className="num shrink-0 text-mist">{o.correct}/{o.questions}</span>
-                    </li>
-                  ))}
+                  {outcomes.filter((o) => o.subject_code === c).map((o) => {
+                    const low = o.success_pct !== null && Number(o.success_pct) < settings.mastery_threshold && o.is_consistent;
+                    const canOpen = low && viewer.role === "teacher" && teacherSubjects.some((t) => t.teacher_id === viewer.id && t.subject_code === c);
+                    return (
+                      <li key={o.id} className="flex items-center gap-4 px-4 py-2.5 text-sm">
+                        <span className="flex-1">{o.text}{!o.is_consistent && <span className="text-mist"> (belgedeki sayılar tutarsız)</span>}</span>
+                        {canOpen && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpening({ subject: c, text: o.text, baseline: o.success_pct === null ? null : Number(o.success_pct) })}>Dosya aç</button>}
+                        <span className={`num shrink-0 ${low ? "text-amber" : "text-mist"}`}>{o.correct}/{o.questions}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             ))}
           </div>
         </Section>
       )}
+
+      <Sheet open={opening !== null} onClose={() => setOpening(null)} title="Kazanım dosyası aç">
+        {opening && <NewOutcome subjects={[{ code: opening.subject, label: subject(opening.subject).label }]}
+          initial={{ subject: opening.subject, text: opening.text, examId: exam.id, baseline: opening.baseline }} />}
+      </Sheet>
 
       {canEdit && (
         <Sheet open={editing} onClose={() => setEditing(false)} title="Denemeyi düzenle">

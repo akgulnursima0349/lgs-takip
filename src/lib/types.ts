@@ -20,6 +20,8 @@ export type Settings = {
   show_quote: boolean;
   show_rankings_to_student: boolean;
   capacity_mode: "warn" | "block";
+  mastery_threshold: number;
+  mastery_min_questions: number;
 };
 
 export type CapacityRow = { weekday: number; minutes: number; is_rest_day: boolean };
@@ -94,6 +96,7 @@ export type WrongQuestion = {
   student_reason: WqReason | null; teacher_reason: WqReason | null; student_note: string | null;
   teacher_explanation: string | null; resource_url: string | null; outcome_text: string | null; dismiss_reason: string | null;
   asked_at: string | null; approved_at: string | null; created_at: string; updated_at: string;
+  outcome_file_id: string | null;
 };
 export type WqPhoto = { id: string; wrong_question_id: string; kind: "question" | "student_solution" | "teacher_solution" | "resolve"; path: string; uploaded_by: string | null; created_at: string };
 export type WqEvent = { id: number; wrong_question_id: string; actor: string | null; action: string; note: string | null; created_at: string };
@@ -151,4 +154,39 @@ export const WQ_EVENT: Record<string, string> = {
   retained: "Kalıcı oldu",
   dismissed: "Takip dışı bırakıldı",
   reopened: "Yeniden takibe alındı",
+};
+
+// ── Kazanım dosyaları ve ders kayıtları ──
+export type OutcomeStatus = "open" | "working" | "checking" | "resolved" | "reopened";
+export type OutcomeFile = {
+  id: string; subject_code: string; outcome_text: string; status: OutcomeStatus; source_exam_id: string | null;
+  baseline_pct: number | null; opened_by: string | null; resolved_at: string | null; resolved_by: string | null; created_at: string; updated_at: string;
+};
+export type OutcomeEvent = { id: number; outcome_file_id: string; actor: string | null; action: string; kind: "note" | "lesson" | "homework" | "review" | null; note: string | null; created_at: string };
+export type OutcomeCheck = { id: string; outcome_file_id: string; check_date: string; question_count: number; correct: number; new_questions: boolean; note: string | null; created_by: string | null; created_at: string };
+export type Lesson = { id: string; teacher_id: string; subject_code: string; lesson_date: string; duration_minutes: number; topics: string; family_note: string | null; created_at: string };
+export type LessonItem = { lesson_id: string; wrong_question_id: string | null; outcome_file_id: string | null };
+
+export const OUTCOME_STATUS: Record<OutcomeStatus, string> = {
+  open: "Açıldı",
+  working: "Çalışılıyor",
+  checking: "Kontrol testi yapıldı",
+  resolved: "Giderildi",
+  reopened: "Yeniden açıldı",
+};
+export const OUTCOME_WORK_KIND: Record<NonNullable<OutcomeEvent["kind"]>, string> = {
+  note: "Not",
+  lesson: "Konu tekrarı",
+  homework: "Ek ödev",
+  review: "Yanlış soru tekrarı",
+};
+export const OUTCOME_EVENT: Record<string, string> = {
+  opened: "Dosya açıldı",
+  work: "Çalışma",
+  question_linked: "Yanlış soru bağlandı",
+  check: "Kontrol testi",
+  resolved: "Giderildi olarak işaretlendi",
+  reopened: "Yeniden açıldı",
+  reopened_by_exam: "Yeni denemede yine düşük çıktı; yeniden açıldı",
+  exam_result: "Yeni deneme sonucu",
 };

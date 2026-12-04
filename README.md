@@ -6,6 +6,9 @@ LGS'ye hazırlanan bir öğrenci için aile, özel ders öğretmenleri ve öğre
 - **Öğretmenler** ödev verirken öğrencinin o haftaki toplam yükünü kaydetmeden önce görür. Ödevi dinlenme günlerini atlayarak günlere dağıtır. Diğer branşlara düzenleme talebi gönderebilir.
 - **Veliler** deneme PDF'lerini yükler ve açar, haftalık yükü ve gelişimi izler, tebrik notu bırakır.
 - **Yanlış sorular:** Denemedeki yanlış ve boş sorular kendiliğinden listelenir. Öğrenci soru fotoğrafı ve hata sebebi ekleyip hocasına sorar. Branş öğretmeni açıklar ve yeniden çözüm ister, sonra onaylar. Onaylanan sorular 3, 7 ve 15 gün sonra tekrar olarak öğrencinin Bugün listesine düşer.
+- **Kazanım dosyaları:** Eksik bir kazanıma yapılan bütün çalışma tek dosyada toplanır: tespit edildiği deneme, bağlı yanlış sorular, özel ders kayıtları, ödev notları ve kontrol testleri. "Giderildi" kararı yalnızca öğretmendedir ve farklı sorularla yapılmış, eşiği geçen bir kontrol testi ister. Sonraki bir denemede aynı kazanım yine düşük çıkarsa dosya kendiliğinden yeniden açılır.
+- **Özel ders kayıtları:** Öğretmen dersten önce hazırlık özetini görür (son deneme, bekleyen sorular, açık kazanımlar, tamamlanmamış ödevler), dersten sonra neyin çalışıldığını kaydeder.
+- **Raporlar:** Deneme sonrası takip durumu, hata nedeni dağılımı, tekrarlayan eksikler, kazanım dosyalarının ilerleyişi ve son dört haftanın ödev ve ders özeti.
 
 Platform tek bir aile ve tek bir öğrenci içindir. Kayıt sayfası yoktur; hesapları yönetici veli açar.
 
@@ -100,7 +103,7 @@ Geliştirme verisindeki bütün isimler ve değerler uydurmadır. Kullanıcılar
 | Komut | Kapsam |
 | --- | --- |
 | `npm test` | Birim testleri: Okulizyon ayrıştırıcısı (sentetik PDF'ler), net ve rapor hesapları, günlere dağıtım, yük, sayaç, günün sözü, hedef yaklaşımı |
-| `npm run db:test` | Migration'lar ve 60'ı aşkın yetki/iş kuralı denetimi; geçici bir PostgreSQL 16 kümesinde |
+| `npm run db:test` | Migration'lar ve 120'yi aşkın yetki ve iş kuralı denetimi; geçici bir PostgreSQL 16 (UTF-8) kümesinde |
 | `npm run lint`, `npm run typecheck` | ESLint ve TypeScript |
 
 ## Depo yapısı

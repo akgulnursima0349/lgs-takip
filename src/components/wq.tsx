@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ChevronRight, ExternalLink, ImagePlus, Plus, Trash2 } from "lucide-react";
 import {
-  addWqPhoto, loadExams, loadWrongQuestion, loadWrongQuestions, photoUrls, removeWqPhoto, wqApprove, wqAskHelp,
+  addWqPhoto, loadExams, loadOutcomeFiles, loadWrongQuestion, ofCreate, ofLinkQuestion, loadWrongQuestions, photoUrls, removeWqPhoto, wqApprove, wqAskHelp,
   wqCreateManual, wqDismiss, wqReopen, wqReturn, wqReviewResult, wqSetStudentReason, wqSubmitResolve, wqTeacherUpdate,
 } from "@/lib/data";
 import { compressImage } from "@/lib/image";
@@ -287,16 +287,18 @@ function AddQuestion({ exams, base }: { exams: Exam[]; base: string }) {
 export function WqDetail({ id, base, viewer }: { id: string; base: string; viewer: Profile }) {
   const { subject, person, teacherSubjects } = useBase();
   const q = useLoad(async () => {
-    const [d, ex] = await Promise.all([loadWrongQuestion(id), loadExams()]);
+    // Kazanım dosyaları yüklenemezse soru sayfası yine açılır
+    const [d, ex, of] = await Promise.all([loadWrongQuestion(id), loadExams(), loadOutcomeFiles().catch(() => ({ files: [], checks: [], links: [] }))]);
     const urls = await photoUrls(d.photos.map((p) => p.path));
-    return { ...d, urls, exam: ex.exams.find((e) => e.id === d.question.exam_id) };
+    return { ...d, urls, exam: ex.exams.find((e) => e.id === d.question.exam_id), files: of.files };
   }, [id]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (q.error) return <ErrorNote>{q.error}</ErrorNote>;
   if (!q.data) return <Loading />;
-  const { question: w, photos, events, reviews, urls, exam } = q.data;
+  const { question: w, photos, events, reviews, urls, exam, files } = q.data;
+  const linkedFile = files.find((f) => f.id === w.outcome_file_id);
   const s = subject(w.subject_code);
   const student = viewer.role === "student";
   const teacher = viewer.role === "teacher" && teacherSubjects.some((t) => t.teacher_id === viewer.id && t.subject_code === w.subject_code);
@@ -368,6 +370,27 @@ export function WqDetail({ id, base, viewer }: { id: string; base: string; viewe
 
       {student && <StudentActions w={w} busy={busy} run={run} />}
       {teacher && <TeacherPanel w={w} busy={busy} run={run} upload={upload("teacher_solution")} uploading={busy === "photo-teacher_solution"} />}
+      {teacher && w.status !== "dismissed" && (
+        <Section title="Kazanım dosyası">
+          <div className="panel space-y-2 px-5 py-4">
+            <p className="text-sm text-mist">Soruyu bir kazanım dosyasına bağlarsanız, dosya giderildi sayılmadan önce bu sorunun onaylanması gerekir.</p>
+            <div className="flex flex-wrap gap-2">
+              <select className="field max-w-md flex-1" aria-label="Kazanım dosyası" value={w.outcome_file_id ?? ""} disabled={!!busy}
+                onChange={(e) => void run("link", () => ofLinkQuestion(w.id, e.target.value || null))}>
+                <option value="">Bağlı değil</option>
+                {files.filter((f) => f.subject_code === w.subject_code && (f.status !== "resolved" || f.id === w.outcome_file_id)).map((f) => <option key={f.id} value={f.id}>{f.outcome_text}</option>)}
+              </select>
+              {!w.outcome_file_id && w.outcome_text && (
+                <button type="button" className="btn btn-quiet btn-sm" disabled={!!busy}
+                  onClick={() => void run("of", async () => ofLinkQuestion(w.id, await ofCreate(w.subject_code, w.outcome_text!, w.exam_id, null)))}>
+                  “{w.outcome_text.length > 40 ? w.outcome_text.slice(0, 40) + "…" : w.outcome_text}” için dosya aç
+                </button>
+              )}
+            </div>
+            {linkedFile && <Link href={`/panel/kazanim/?id=${linkedFile.id}`} className="text-sm font-bold text-iris">Dosyaya git</Link>}
+          </div>
+        </Section>
+      )}
       {!student && !teacher && viewer.role === "teacher" && <Notice>Bu soru başka bir branşta; yalnızca dersin öğretmeni değerlendirebilir.</Notice>}
 
       {pendingReviews.length > 0 && (
@@ -398,27 +421,27 @@ export function WqDetail({ id, base, viewer }: { id: string; base: string; viewe
   );
 }
 
+// Seçim değişince ve not alanından çıkınca kendiliğinden kaydedilir (ayrı bir kaydet adımı unutulmasın)
 function StudentReason({ w, onSaved }: { w: WrongQuestion; onSaved: () => void }) {
   const [reason, setReason] = useState<WqReason | "">(w.student_reason ?? "");
   const [note, setNote] = useState(w.student_note ?? "");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function save() {
-    try { await wqSetStudentReason(w.id, reason || null, note); setSaved(true); onSaved(); } catch (e) { setError(errorText(e)); }
+  async function save(r: WqReason | "", n: string) {
+    setError(null);
+    try { await wqSetStudentReason(w.id, r || null, n); setSaved(true); onSaved(); } catch (e) { setError(errorText(e)); }
   }
   return (
-    <Section title="Neden yanlış oldu sence?">
+    <Section title="Neden yanlış oldu sence?" aside={saved ? <span className="text-sm text-mint">Kaydedildi</span> : undefined}>
       <div className="panel space-y-3 px-5 py-4">
-        <select className="field" value={reason} onChange={(e) => { setReason(e.target.value as WqReason | ""); setSaved(false); }} aria-label="Hata nedeni">
+        <select className="field" value={reason} aria-label="Hata nedeni"
+          onChange={(e) => { const r = e.target.value as WqReason | ""; setReason(r); void save(r, note); }}>
           <option value="">Seç (isteğe bağlı)</option>
           {(Object.keys(WQ_REASONS) as WqReason[]).map((r) => <option key={r} value={r}>{WQ_REASONS[r]}</option>)}
         </select>
-        <textarea className="field min-h-16" maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setSaved(false); }} placeholder="Nerede takıldığını kısaca yazabilirsin" />
+        <textarea className="field min-h-16" maxLength={500} value={note} onChange={(e) => { setNote(e.target.value); setSaved(false); }}
+          onBlur={() => { if (note !== (w.student_note ?? "")) void save(reason, note); }} placeholder="Nerede takıldığını kısaca yazabilirsin" />
         <ErrorNote>{error}</ErrorNote>
-        <div className="flex items-center gap-3">
-          <button type="button" className="btn btn-quiet btn-sm" onClick={() => void save()}>Kaydet</button>
-          {saved && <span className="text-sm text-mint">Kaydedildi.</span>}
-        </div>
       </div>
     </Section>
   );

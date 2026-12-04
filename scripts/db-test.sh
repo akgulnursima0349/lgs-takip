@@ -13,7 +13,7 @@ if [ "$(id -u)" = "0" ]; then
 else
   RUN=()
 fi
-"${RUN[@]}" "$BIN/initdb" -D "$DIR" -U postgres -A trust >/dev/null
+"${RUN[@]}" "$BIN/initdb" -D "$DIR" -U postgres -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
 "${RUN[@]}" "$BIN/pg_ctl" -D "$DIR" -o "-p $PORT -k $DIR -c listen_addresses=''" -w start >/dev/null
 PSQL=(psql -v ON_ERROR_STOP=1 -q -h "$DIR" -p "$PORT" -U postgres -d postgres)
 "${PSQL[@]}" -f supabase/test-support/auth_stub.sql

@@ -5,7 +5,7 @@ import { Copy, LogOut, Plus } from "lucide-react";
 import { useBase } from "@/components/base";
 import { PasswordChange } from "@/components/password-change";
 import { ErrorNote, Field, Loading, Notice, PageTitle, Section, Sheet, Toggle } from "@/components/ui";
-import { accountAction, loadQuotes, saveCapacity, saveQuote, updateSettings } from "@/lib/data";
+import { accountAction, loadQuotes, saveCapacity, saveQuote, updateMasterySettings, updateSettings } from "@/lib/data";
 import { errorText, USERNAME_RE } from "@/lib/supabase";
 import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/use-load";
@@ -239,7 +239,11 @@ function General() {
   const [ok, setOk] = useState(false);
   async function save() {
     setError(null);
-    try { await updateSettings(s); await reloadBase(); setOk(true); } catch (e) { setError(errorText(e)); }
+    try {
+      await updateSettings(s);
+      await updateMasterySettings(s.mastery_threshold, s.mastery_min_questions);
+      await reloadBase(); setOk(true);
+    } catch (e) { setError(errorText(e)); }
   }
   return (
     <Section title="Sınav ve görünüm">
@@ -250,6 +254,14 @@ function General() {
         </div>
         <Toggle checked={s.show_rankings_to_student} onChange={(v) => { setOk(false); setS({ ...s, show_rankings_to_student: v }); }}
           label="Öğrenci deneme puanını ve sıralamasını görsün" hint="Kapalıyken öğrenci netlerini görür; puan ve sıralama yalnızca yetişkinlere görünür." />
+        <div className="grid gap-4 border-t border-line pt-3 sm:grid-cols-2">
+          <Field label="Kazanım giderme eşiği (%)" hint="Kontrol testinde bu başarıya ulaşılmadan kazanım giderildi sayılmaz.">
+            <input className="field" inputMode="numeric" value={s.mastery_threshold} onChange={(e) => { setOk(false); setS({ ...s, mastery_threshold: Math.min(100, Number(e.target.value.replace(/\D/g, "")) || 0) }); }} />
+          </Field>
+          <Field label="Kontrol testinde en az soru" hint="Tek bir sorunun doğru çözülmesi yeterli kanıt değildir.">
+            <input className="field" inputMode="numeric" value={s.mastery_min_questions} onChange={(e) => { setOk(false); setS({ ...s, mastery_min_questions: Math.min(30, Number(e.target.value.replace(/\D/g, "")) || 0) }); }} />
+          </Field>
+        </div>
         <Toggle checked={s.capacity_mode === "block"} onChange={(v) => { setOk(false); setS({ ...s, capacity_mode: v ? "block" : "warn" }); }}
           label="Kapasite aşımında ödev kaydedilemesin" hint="Kapalıyken öğretmen uyarı görür ama kaydedebilir." />
       </div>

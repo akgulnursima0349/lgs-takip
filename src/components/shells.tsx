@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { CalendarDays, ClipboardList, FileText, Home, LogOut, MessagesSquare, NotebookPen, Settings, Sun, User } from "lucide-react";
+import { BarChart3, BookOpenCheck, CalendarDays, ClipboardList, FileText, Home, LogOut, Menu, MessagesSquare, NotebookPen, Settings, Sun, Target, User } from "lucide-react";
 import { useRequireProfile, useSession } from "@/lib/session";
 import type { Profile, Role } from "@/lib/types";
 import { BaseProvider } from "./base";
 import { Loading } from "./ui";
 
-type NavItem = { href: string; label: string; icon: typeof Home; match?: string[] };
+type NavItem = { href: string; label: string; icon: typeof Home; match?: string[]; secondary?: boolean };
 
 const STUDENT_NAV: NavItem[] = [
   { href: "/ogrenci/", label: "Bugün", icon: Sun },
@@ -19,17 +19,21 @@ const STUDENT_NAV: NavItem[] = [
   { href: "/ogrenci/ben/", label: "Ben", icon: User, match: ["/ogrenci/hedef/"] },
 ];
 
-function adultNav(p: Profile): NavItem[] {
-  const items: NavItem[] = [
+export function adultNav(p: Profile): NavItem[] {
+  return [
     { href: "/panel/", label: "Ana sayfa", icon: Home },
-    { href: "/panel/odevler/", label: "Ödevler", icon: ClipboardList, match: ["/panel/odev/"] },
+    { href: "/panel/odevler/", label: "Ödevler", icon: ClipboardList, match: ["/panel/odev/", "/panel/odev-duzenle/"] },
     { href: "/panel/sorular/", label: "Sorular", icon: NotebookPen, match: ["/panel/soru/"] },
-    { href: "/panel/denemeler/", label: "Denemeler", icon: FileText, match: ["/deneme/"] },
-    { href: "/panel/talepler/", label: "Talepler", icon: MessagesSquare },
+    { href: "/panel/denemeler/", label: "Denemeler", icon: FileText, match: ["/deneme/", "/deneme-yukle/"] },
+    { href: "/panel/kazanimlar/", label: "Kazanımlar", icon: Target, match: ["/panel/kazanim/"], secondary: true },
+    { href: "/panel/dersler/", label: "Ders kayıtları", icon: BookOpenCheck, match: ["/panel/ders-kaydi/"], secondary: true },
+    { href: "/panel/raporlar/", label: "Raporlar", icon: BarChart3, secondary: true },
+    { href: "/panel/talepler/", label: "Talepler", icon: MessagesSquare, secondary: true },
+    { href: "/panel/ayarlar/", label: p.is_admin ? "Ayarlar" : "Hesabım", icon: Settings, secondary: true },
   ];
-  items.push({ href: "/panel/ayarlar/", label: p.is_admin ? "Ayarlar" : "Hesabım", icon: Settings });
-  return items;
 }
+
+const MORE: NavItem = { href: "/panel/diger/", label: "Diğer", icon: Menu, match: ["/panel/kazanim", "/panel/ders", "/panel/raporlar/", "/panel/talepler/", "/panel/ayarlar/"] };
 
 export function Brand({ small = false }: { small?: boolean }) {
   return (
@@ -149,7 +153,7 @@ function AdultFrame({ profile, children }: { profile: Profile; children: ReactNo
         </header>
         <main className="mx-auto max-w-5xl px-5 pt-6 md:px-10 md:pt-10">{children}</main>
       </div>
-      <BottomTabs items={items} />
+      <BottomTabs items={[...items.filter((i) => !i.secondary), MORE]} />
     </div>
   );
 }

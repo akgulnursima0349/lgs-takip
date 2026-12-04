@@ -2,6 +2,7 @@
 import { sb } from "./supabase";
 import type {
   Assignment, CapacityRow, CoordinationRequest, Exam, ExamOutcome, ExamResult, Kudos, Profile, Quote,
+  Lesson, LessonItem, OutcomeCheck, OutcomeEvent, OutcomeFile,
   Reflection, Settings, Subject, Task, TargetSchool, WqEvent, WqPhoto, WqReview, WrongQuestion,
 } from "./types";
 
@@ -301,3 +302,68 @@ export async function loadEffort() {
   ]);
   return { doneTasks, learnedQuestions, reflections };
 }
+
+// ── Kazanım dosyaları ──
+export async function loadOutcomeFiles() {
+  const c = sb();
+  const [files, checks, links] = await Promise.all([
+    c.from("outcome_files").select("*").order("updated_at", { ascending: false }),
+    c.from("outcome_checks").select("*").order("check_date"),
+    c.from("wrong_questions").select("id, outcome_file_id, status").not("outcome_file_id", "is", null),
+  ]);
+  return {
+    files: must(files) as OutcomeFile[],
+    checks: must(checks) as OutcomeCheck[],
+    links: must(links) as Pick<WrongQuestion, "id" | "outcome_file_id" | "status">[],
+  };
+}
+export async function loadOutcomeFile(id: string) {
+  const c = sb();
+  const [file, events, checks, questions, items] = await Promise.all([
+    c.from("outcome_files").select("*").eq("id", id).single(),
+    c.from("outcome_file_events").select("*").eq("outcome_file_id", id).order("created_at"),
+    c.from("outcome_checks").select("*").eq("outcome_file_id", id).order("check_date"),
+    c.from("wrong_questions").select("*").eq("outcome_file_id", id),
+    c.from("lesson_items").select("lesson_id").eq("outcome_file_id", id),
+  ]);
+  const lessonIds = (must(items) as { lesson_id: string }[]).map((x) => x.lesson_id);
+  const lessons = lessonIds.length ? (must(await c.from("lessons").select("*").in("id", lessonIds).order("lesson_date")) as Lesson[]) : [];
+  return {
+    file: must(file) as OutcomeFile, events: must(events) as OutcomeEvent[], checks: must(checks) as OutcomeCheck[],
+    questions: must(questions) as WrongQuestion[], lessons,
+  };
+}
+export const ofCreate = (subject: string, outcome: string, examId: string | null, baseline: number | null) =>
+  rpc<string>("of_create", { p_subject: subject, p_outcome: outcome, p_source_exam: examId, p_baseline: baseline });
+export const ofAddNote = (id: string, kind: string, note: string) => rpc("of_add_note", { p_file: id, p_kind: kind, p_note: note });
+export const ofLinkQuestion = (wq: string, file: string | null) => rpc("of_link_question", { p_wq: wq, p_file: file });
+export const ofAddCheck = (id: string, date: string, questions: number, correct: number, newQuestions: boolean, note: string) =>
+  rpc<string>("of_add_check", { p_file: id, p_date: date, p_questions: questions, p_correct: correct, p_new_questions: newQuestions, p_note: note });
+export const ofResolveBlocker = (id: string) => rpc<string | null>("of_resolve_blocker", { p_file: id });
+export const ofResolve = (id: string, note: string) => rpc("of_resolve", { p_file: id, p_note: note });
+export const ofReopen = (id: string, note: string) => rpc("of_reopen", { p_file: id, p_note: note });
+export const updateMasterySettings = (threshold: number, minQuestions: number) =>
+  rpc("update_mastery_settings", { p_threshold: threshold, p_min_questions: minQuestions });
+
+// ── Özel ders kayıtları ──
+export async function loadLessons(limit = 100) {
+  const c = sb();
+  const lessons = must(await c.from("lessons").select("*").order("lesson_date", { ascending: false }).limit(limit)) as Lesson[];
+  const ids = lessons.map((l) => l.id);
+  const items = ids.length ? (must(await c.from("lesson_items").select("*").in("lesson_id", ids)) as LessonItem[]) : [];
+  return { lessons, items };
+}
+export async function loadLesson(id: string) {
+  const c = sb();
+  const [lesson, items] = await Promise.all([
+    c.from("lessons").select("*").eq("id", id).single(),
+    c.from("lesson_items").select("*").eq("lesson_id", id),
+  ]);
+  return { lesson: must(lesson) as Lesson, items: must(items) as LessonItem[] };
+}
+export type LessonInput = {
+  id?: string; subject_code: string; lesson_date: string; duration_minutes: number; topics: string; family_note: string;
+  wrong_question_ids: string[]; outcome_file_ids: string[];
+};
+export const saveLesson = (p: LessonInput) => rpc<string>("lesson_save", { p });
+export const deleteLesson = (id: string) => rpc("lesson_delete", { p_id: id });
