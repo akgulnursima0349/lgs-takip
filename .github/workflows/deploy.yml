@@ -44,11 +44,21 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       - run: npm ci
+      - name: Supabase ayarlarını denetle
+        env:
+          HAS_URL: ${{ (vars.SUPABASE_URL || secrets.SUPABASE_URL) != '' }}
+          HAS_KEY: ${{ (vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY) != '' }}
+        run: |
+          if [ "$HAS_URL" != "true" ] || [ "$HAS_KEY" != "true" ]; then
+            echo "::error::SUPABASE_URL ve SUPABASE_ANON_KEY depo değişkeni olarak tanımlanmalı (Settings › Secrets and variables › Actions › Variables › Repository variables)."
+            exit 1
+          fi
       - name: Statik site
         run: npm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          # Değerler Variables veya Secrets sekmesinden okunur
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
       - uses: actions/upload-pages-artifact@v3
         with:
